@@ -13,20 +13,40 @@ Array.from($('tabs').children).forEach((b,i)=>b.onclick=()=>{document.querySelec
 function table(node,arr){let t=document.createElement('table');arr.forEach((r,i)=>{let tr=document.createElement('tr');r.forEach(v=>tr.append(el(i?'td':'th',v)));t.append(tr)});node.append(t)}
 function tiles(node,arr){node.replaceChildren();node.className='tiles';arr.forEach(([k,v])=>{let d=el('div','');d.append(el('small',k),el('strong',v));node.append(d)})}
 function save(name,arr){let a=el('a','');a.href=URL.createObjectURL(new Blob([arr.map(r=>r.map(v=>'"'+String(v).replace(/^\s*[=+@-]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n')]));a.download=name+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
-let modelView;let ledger=[],source='',shown=25,report,stats=studies[0].stats,trialRows;
-function load(rows,title,ok){
- let heads=rows[0].map(x=>x.toLowerCase().trim()),ix=['date','supplier','invoice','amount'].map(k=>heads.indexOf(k));if(new Set(heads).size!==heads.length||ix.includes(-1)||rows.length<2||rows.length>20001)throw Error('Use the four template headers and 1 to 20,000 payments.');
- let records=rows.slice(1).map((r,i)=>{let [d,s,id,v]=ix.map(j=>String(r[j]??'').trim()),n=amountCents(v);if(/^\d{5}$/.test(d))d=new Date((+d-25569)*86400000).toISOString().slice(0,10);if(n>100000000000||!s||!id||!(n>0)||!/^\d{4}-\d\d-\d\d$/.test(d)||isNaN(Date.parse(d))||new Date(d).toISOString().slice(0,10)!==d)throw Error('Check date, supplier, invoice and positive amount in row '+(i+2));return {d,s,id,x:n/100,key:JSON.stringify([s.toLowerCase(),id.toLowerCase(),n])}});
- ledger=records;$('search').value='';source=title;$('suitable').checked=ok;$('filter').selectedIndex=0;$('msg').textContent='';audit()
+let uploaded=false,ccy="MDL",forecastUnit="MDL",linked=false,contextView=null;let modelView;let ledger=[],source='',shown=25,report,stats=studies[0].stats,trialRows;
+function load(rows,title,ok,fileMode=false){
+ const parsed=ReviewTools.normalize(rows);
+ ledger=parsed.records;ccy=parsed.currency;uploaded=fileMode;
+ if(linked)example(18);
+ $('scope').hidden=!uploaded;$('share').value=5;
+ document.querySelectorAll('.fileunit').forEach(e=>e.textContent=ccy);
+ $('search').value='';source=title;$('suitable').checked=ok;$('filter').selectedIndex=0;$('msg').textContent='';audit()
 }
 function audit(){
  let seen=new Map,a=ledger.map(r=>r.x),valid=$('suitable').checked&&a.length>=minimumBenfordRows&&Math.max(...a)/Math.min(...a)>=100;
  let model=modelView=valid?score(a,30001):null;
- let pending=0;ledger.forEach((r,i)=>{r.note=[];r.dupe=seen.has(r.key);if(r.dupe){r.note.push('Same invoice and amount as row '+seen.get(r.key));pending+=r.x}else seen.set(r.key,i+2);
- if(r.x>=stats[0].cut)r.note.push('Above demo threshold');
- if(valid&&model.scores[2][i]>=stats[2].cut)r.note.push('Hybrid alert · '+digits(r.x)+' prefix')});
- $('source').textContent=source+' · MDL';
- tiles($('kpi'),[['Payments',fmt(a.length)],['Review queue',ledger.filter(r=>r.note.length).length],['Possible repeats',a.length-seen.size],['Repeat value, MDL',fmt(pending)]]);
+ const matches=ReviewTools.duplicates(ledger);
+ contextView=uploaded?ReviewTools.review(ledger,+$('share').value):null;
+ let pending=0;ledger.forEach((r,i)=>{
+  let m=matches[i];r.note=[];r.kind=m.kind;r.match=m.idx;r.dupe=Boolean(m.kind);
+  if(r.dupe){r.note.push(m.kind+' · compare row '+(m.idx+2));pending+=Math.round(r.x*100)}
+  if(uploaded){
+   if(r.x>contextView.fence)r.note.push('Above file fence');
+   if(contextView.flags[i])r.note.push('Context rank '+contextView.ranks[i]);
+  }else{
+   if(r.x>=stats[0].cut)r.note.push('Above demo threshold');
+   if(valid&&model.scores[2][i]>=stats[2].cut)r.note.push('Hybrid alert · '+digits(r.x)+' prefix')
+  }
+ });
+ pending/=100;
+ if(uploaded){
+  let g=contextView;
+  $('cur').textContent=ccy+' · '+ledger.length+' rows';
+  $('scopeText').textContent='Large amount fence '+fmt(g.fence)+' '+ccy+' (upper quartile plus 1.5 interquartile ranges). '+(ledger.length<8?'Context alerts require at least eight records.':'Context flags '+g.flags.filter(Boolean).length+' rows. Equal scores use file order. A flat score distribution produces no context alerts.')+' The Benford display is exploratory and separate from the queue.';
+  $('budgetVal').textContent=$('share').value+'%';
+ }
+ $('source').textContent=source+' · '+ccy;
+ tiles($('kpi'),[['Payments',fmt(a.length)],['Review queue',ledger.filter(r=>r.note.length).length],['Possible repeats',ledger.filter(r=>r.dupe).length],['Repeat value, '+ccy,fmt(pending)]]);
  let c=$('chart');c.replaceChildren();if(!valid)c.append(el('p','Statistical scoring paused. Confirm suitability and supply at least '+minimumBenfordRows+' payments across a 100-fold range. Duplicate and amount checks remain active.'));else{
  let d=model.d;digitChart(d);c.append(el('p','χ² = '+fmt(d.chi)+' across 90 groups. Largest positive deviations shown below. This is a population check, not a verdict on individual invoices.'));
  d.residual.map((v,i)=>[v,i]).sort((a,b)=>b[0]-a[0]).slice(0,5).forEach(([v,i])=>{c.append(el('small',(i+10)+' · '+d.counts[i]+' observed / '+fmt(d.expected[i])+' expected'));let b=el('div','');b.className='bar';b.style.width=100*d.counts[i]/Math.max(...d.counts)+'%';c.append(b)})}
@@ -35,7 +55,7 @@ function audit(){
 $('more').onclick=()=>{shown+=25;draw()};$('filter').onchange=()=>{shown=25;draw()};$('export').onclick=()=>save('payment_review',report);$('suitable').onchange=audit;
 $('sample').onclick=()=>load(parse(SMALL),'Atelier Lunca · Simulated quarter',false);
 $('large').onclick=()=>load(parse(LARGE),'Statistical demo · Seed 30001',true);
-$('file').onchange=async function(){let f=this.files[0];if(!f)return;$('importer').close();try{if(f.size>5000000)throw Error('Maximum file size is 5 MB.');load(await loadTable(f),f.name,false)}catch(e){$('msg').textContent=e.message+' Previous ledger retained.'}this.value=''};
+$('file').onchange=async function(){let f=this.files[0];if(!f)return;$('importer').close();try{if(f.size>5000000)throw Error('Maximum file size is 5 MB.');load(await loadTable(f),f.name,false,true)}catch(e){$('msg').textContent=e.message+' Previous ledger retained.'}this.value=''};
 const icons={home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',flow:'M2 12h5l4-9 4 18 3-9h4',lab:'M9 3h6M10 3v7L4 19q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8',coin:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M15 8h-4a2 2 0 0 0 0 4h2a2 2 0 0 1 0 4H9M12 6v2m0 8v2',help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M9 9a3 3 0 1 1 5 2l-2 2v1M12 17v.2',up:'M12 16V3m-5 5 5-5 5 5M3 14v6h18v-6',down:'M12 3v13m-5-5 5 5 5-5M3 15v6h18v-6',play:'M6 3l14 9-14 9z'};
 document.querySelectorAll('[data-i]').forEach(x=>x.insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icons[x.dataset.i]+'"/></svg>'));
 function go(i){Array.from($('tabs').children)[i].click();window.scrollTo(0,0)}
@@ -51,18 +71,23 @@ function art(){
  list.slice(0,5).forEach(([name,amount])=>{let v=el('div',''),b=el('button',name),bar=el('div',''),piece=el('b','');v.className='supplier';bar.className='track';piece.style.width=amount/list[0][1]*100+'%';bar.append(piece);b.onclick=()=>{$('search').value=name;$('filter').selectedIndex=1;shown=25;draw();$('review').scrollIntoView()};v.append(b,bar,el('b',fmt(amount)));$('vendors').append(v)});
  if(list.length>5)$('vendors').append(el('p','Showing the five largest of '+fmt(list.length)+' suppliers.'));
  let k=Math.min(n,70),a=Array(k).fill(0);all.forEach((v,i)=>{let b=Math.floor(i*k/n);a[b]=Math.max(a[b],v)});
- $('patternNote').textContent='Largest payment '+fmt(max)+' MDL. '+(n>k?'Peak per group of rows.':'One bar per payment in file order.');
- $('pattern').innerHTML='<svg width="100%" viewBox="0 0 470 150" role="img" aria-label="Payment values in ledger order"><path d="M5 10H465M5 65H465M5 120H465" stroke="#e1e4f0"/>'+a.map((v,i)=>'<rect fill="'+(v===max?'#fc765b':'#544eed')+'" x="'+(5+i*460/k)+'" y="'+(120-110*v/max)+'" height="'+(110*v/max)+'" width="'+(345/k)+'" rx="2"><title>'+fmt(v)+' MDL</title></rect>').join('')+'<text x="5" y="144" fill="#525876" font-size="13">First row</text><text x="465" y="144" fill="#525876" font-size="13" text-anchor="end">Last row</text></svg>'
+ $('patternNote').textContent='Largest payment '+fmt(max)+' '+ccy+'. '+(n>k?'Peak per group of rows.':'One bar per payment in file order.');
+ $('pattern').innerHTML='<svg width="100%" viewBox="0 0 470 150" role="img" aria-label="Payment values in ledger order"><path d="M5 10H465M5 65H465M5 120H465" stroke="#e1e4f0"/>'+a.map((v,i)=>'<rect fill="'+(v===max?'#fc765b':'#544eed')+'" x="'+(5+i*460/k)+'" y="'+(120-110*v/max)+'" height="'+(110*v/max)+'" width="'+(345/k)+'" rx="2"><title>'+fmt(v)+' '+ccy+'</title></rect>').join('')+'<text x="5" y="144" fill="#525876" font-size="13">First row</text><text x="465" y="144" fill="#525876" font-size="13" text-anchor="end">Last row</text></svg>'
 }
 function inspect(r,i){
  $('inv').textContent=r.id;$('memo').value=r.memo||'';
- let box=$('facts');box.replaceChildren(el('p',r.s+' · '+fmt(r.x)+' MDL'));
- let old=ledger.findIndex(v=>v.key===r.key),f=ledger[old],gap=Math.abs(Date.parse(r.d)-Date.parse(f.d))/86400000;
+ let box=$('facts');box.replaceChildren(el('p',r.s+' · '+fmt(r.x)+' '+ccy));
+ let old=r.match??i,f=ledger[old],gap=Math.abs(Date.parse(r.d)-Date.parse(f.d))/86400000;
  let gr=el('div','');gr.className='pair';
- for(let [label,amt,key] of (r.dupe?[['First · row '+(old+2),f.d,f.id],['Repeat · row '+(i+2),r.d,r.id]]:[['Payment',fmt(r.x),r.d],['Rule cutoff',fmt(stats[0].cut),'MDL']])){
+ for(let [label,amt,key] of (r.dupe?[['First · row '+(old+2),f.d,f.id],['Repeat · row '+(i+2),r.d,r.id]]:[['Payment',fmt(r.x),r.d],[uploaded?'File fence':'Rule cutoff',fmt(uploaded?contextView.fence:stats[0].cut),ccy]])){
  let c=el('div','');c.className='receipt';c.append(el('small',label),el('strong',amt),el('small',key));gr.append(c)}
- box.append(gr,el('p',r.dupe?'The supplier, invoice and amount match '+gap+' days apart. Check the bank references before contacting the supplier.':(r.note.join(' / ')||'No automatic alert.')+' Compare the purchase order and delivery record.'));
- if(modelView){let sel=modelView.scores;let s=el('div','');s.className='tint';s.append(el('h3','Why this score?'));['Amount rule','Isolation Forest','Hybrid'].forEach((name,j)=>{let value=sel[j][i];s.append(el('p',name+' · '+(j?value.toFixed(4):fmt(value))+' / '+(j?stats[j].cut.toFixed(4):fmt(stats[j].cut))+(value>=stats[j].cut?' · flagged':' · below cutoff')))});let q=digits(r.x)-10;s.append(el('small','Prefix '+(q+10)+' occurred '+modelView.d.counts[q]+' times. Expected '+fmt(modelView.d.expected[q])+'.'));box.append(s)}
+ box.append(gr,el('p',r.dupe?r.kind+' · '+gap+' days apart. Compare the original invoice and both bank references. This is a candidate only.':(r.note.join(' / ')||'No automatic alert.')+' Compare the purchase order and delivery record.'));
+ if(uploaded){
+ let g=contextView,u=g.X[i],past=Math.round(Math.expm1(u[3])),detail=el('div','');detail.className='tint';
+ detail.append(el('h3','Supplier context'),el('p',past?past+' earlier rows · '+Math.round(Math.expm1(u[2]))+' days since last row · '+Math.exp(u[1]).toFixed(2)+' times the median of up to 25 prior payments.':'First payment for this supplier. History inputs are neutral.'),el('p','Context score '+g.scores[i].toFixed(4)+' · rank '+g.ranks[i]+' of '+ledger.length+' · '+(g.flags[i]?'inside':'outside')+' selected review group.'));
+ box.append(detail)
+ }
+ if(modelView&&!uploaded){let sel=modelView.scores;let s=el('div','');s.className='tint';s.append(el('h3','Why this score?'));['Amount rule','Isolation Forest','Hybrid'].forEach((name,j)=>{let value=sel[j][i];s.append(el('p',name+' · '+(j?value.toFixed(4):fmt(value))+' / '+(j?stats[j].cut.toFixed(4):fmt(stats[j].cut))+(value>=stats[j].cut?' · flagged':' · below cutoff')))});let q=digits(r.x)-10;s.append(el('small','Prefix '+(q+10)+' occurred '+modelView.d.counts[q]+' times. Expected '+fmt(modelView.d.expected[q])+'.'));box.append(s)}
  for(let [k,state] of [['clear','Checked'],['follow','Follow up'],['undo','']])$(k).onclick=()=>{r.state=state;r.memo=state?$('memo').value.trim():'';$('detail').close();draw()};
  $('detail').showModal()
 }
@@ -71,12 +96,12 @@ function draw(){
  let rows=ledger.map((r,i)=>{if(r.note.length&&!r.state)pending++;return [i+2,r.d,r.s,r.id,fmt(r.x),r.note.join(' / ')||'Clear',r.state||'Inspect',r.memo||'']}).filter((row,i)=>{
  let r=ledger[i];return [r.note.length,true,r.dupe,r.note.length&&!r.state,r.state==='Follow up',r.state==='Checked'][f]&&(!q||q==="prefix:"+digits(r.x)||[r.s,r.id,r.d].some(v=>v.toLowerCase().includes(q)))});
  $('progress').textContent=fmt(pending)+' alerts pending · '+fmt(rows.length)+' in this view';
- report=[['Row','Date','Supplier','Invoice','MDL','Finding','Review','Note'],...rows.map(r=>r.map((v,i)=>i===4?ledger[r[0]-2].x:v))];
+ report=[['Row','Date','Supplier','Invoice',ccy,'Finding','Review','Note'],...rows.map(r=>r.map((v,i)=>i===4?ledger[r[0]-2].x:v))];
  $('queue').replaceChildren();table($('queue'),[report[0].slice(0,7),...rows.slice(0,shown).map(r=>r.slice(0,7))]);if(!rows.length){let d=el('div','No matches. Change the filter or clear your search.');d.className='empty';$('queue').append(d)}$('more').hidden=rows.length<=shown;
  Array.from($('queue').querySelectorAll('tr')).slice(1).forEach((tr,i)=>{
  let idx=rows[i][0]-2,r=ledger[idx],btn=el('button',r.state||'Inspect'),av=el('span',r.s.split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase());
  av.className='av a'+(r.s.charCodeAt(0)%4);tr.children[2].prepend(av);
- let flag=el('span',r.dupe?'Possible duplicate':r.note.length?r.note[0]:'No alert');flag.className='badge '+(r.dupe?'':r.note.length?'blue':'ok');flag.title=rows[i][5];tr.children[5].replaceChildren(flag);
+ let flag=el('span',r.dupe?(uploaded?r.kind:'Possible duplicate'):r.note.length?r.note[0]:'No alert');flag.className='badge '+(r.dupe?'':r.note.length?'blue':'ok');flag.title=rows[i][5];tr.children[5].replaceChildren(flag);
  tr.lastChild.replaceChildren(btn);btn.onclick=()=>inspect(r,idx)
  })
 }
@@ -99,9 +124,28 @@ $('start').onclick=()=>{points=0;quiz(0);$('case').showModal()};
 function flowChart(v,mini){
  let w=mini?470:610,h=mini?134:244,top=mini?15:24,x=i=>16+(w-34)*i/90,lo=Math.min(...v,0),hi=Math.max(...v,0),y=n=>top+(hi-n)*(h-top-29)/(hi-lo||1),f=v.indexOf(Math.min(...v)),p='M16 '+y(v[0])+v.slice(1).map((a,i)=>'H'+x(i+1)+'V'+y(a)).join(''),id=mini?'miniC':'largeC';
  let base=y(0),idx=Math.min(w-50,Math.max(52,x(f)));
- return '<svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="90 day balance. Lowest '+fmt(v[f])+' MDL"><defs><linearGradient id="'+id+'" x2="0" y2="1"><stop stop-color="#635dff" stop-opacity=".28"/><stop offset="1" stop-color="#635dff" stop-opacity=".03"/></linearGradient><clipPath id="'+id+'below"><rect y="'+base+'" width="'+w+'" height="'+h+'"/></clipPath></defs>'+[0,.4,.8].map(t=>'<path d="M16 '+(top+t*(base-top))+'H'+(w-18)+'" stroke="#e6e9f4"/>').join('')+'<path d="'+p+'V'+base+'H16Z" fill="url(#'+id+')"/><path d="M16 '+base+'H'+(w-18)+'" stroke="#e78068" stroke-dasharray="4 4"/><path d="'+p+'" stroke="#4942f2" stroke-linejoin="round" stroke-width="3.1" fill="none"/><path d="'+p+'" stroke="#f46141" stroke-width="4" fill="none" clip-path="url(#'+id+'below)"/><circle cx="'+x(f)+'" cy="'+y(v[f])+'" fill="'+(v[f]<0?'#f6573a':'#148665')+'" stroke="white" stroke-width="2" r="5"/>'+[0,30,60,90].map(t=>'<text x="'+x(t)+'" y="'+(h-5)+'" text-anchor="'+(t===0?'start':t===90?'end':'middle')+'" font-size="'+(mini?14:16)+'">Day '+t+'</text>').join('')+'</svg>'
+ return '<svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="90 day balance. Lowest '+fmt(v[f])+' '+forecastUnit+'"><defs><linearGradient id="'+id+'" x2="0" y2="1"><stop stop-color="#635dff" stop-opacity=".28"/><stop offset="1" stop-color="#635dff" stop-opacity=".03"/></linearGradient><clipPath id="'+id+'below"><rect y="'+base+'" width="'+w+'" height="'+h+'"/></clipPath></defs>'+[0,.4,.8].map(t=>'<path d="M16 '+(top+t*(base-top))+'H'+(w-18)+'" stroke="#e6e9f4"/>').join('')+'<path d="'+p+'V'+base+'H16Z" fill="url(#'+id+')"/><path d="M16 '+base+'H'+(w-18)+'" stroke="#e78068" stroke-dasharray="4 4"/><path d="'+p+'" stroke="#4942f2" stroke-linejoin="round" stroke-width="3.1" fill="none"/><path d="'+p+'" stroke="#f46141" stroke-width="4" fill="none" clip-path="url(#'+id+'below)"/><circle cx="'+x(f)+'" cy="'+y(v[f])+'" fill="'+(v[f]<0?'#f6573a':'#148665')+'" stroke="white" stroke-width="2" r="5"/>'+[0,30,60,90].map(t=>'<text x="'+x(t)+'" y="'+(h-5)+'" text-anchor="'+(t===0?'start':t===90?'end':'middle')+'" font-size="'+(mini?14:16)+'">Day '+t+'</text>').join('')+'</svg>'
 }
 let initial=$('plan').value;
+function setLink(flag,msg){
+ linked=flag;forecastUnit=flag?ccy:'MDL';
+ document.querySelectorAll('.flowunit').forEach(e=>e.textContent=forecastUnit);
+ $('flowName').textContent=flag?'Ledger replay / '+forecastUnit:'Atelier Lunca / standalone scenario';
+ $('flowSource').textContent=msg;
+ $('flowIntro').textContent=flag?'This is a historical outflow scenario. Enter opening funds and any expected receipt below.':'Move the client receipt to see if the workshop can meet its bills on time.';
+ $('early').hidden=flag;
+}
+function replay(){
+ const start=ledger.map(r=>r.d).sort()[0],daily=Array(90).fill(0);let used=0;
+ ledger.forEach(r=>{let i=(Date.parse(r.d)-Date.parse(start))/86400000;if(i<90){daily[i]+=Math.round(100*r.x);used++}});
+ setLink(true,source+' · Day 1 is '+start+' · '+used+' rows used · '+(ledger.length-used)+' outside the window. Opening funds and receipts start at zero.');
+ $('plan').value=daily.map((v,i)=>v?(i+1)+' -'+(v/100).toFixed(2):'').filter(Boolean).join('\n');
+ $('day').value=1;$('opening').value=0;$('receipt').value=0;refresh()
+}
+$('useLedger').onclick=replay;$('linkFlow').onclick=()=>{replay();go(1)};
+$('reviewNow').onclick=()=>$('review').scrollIntoView();$('share').oninput=audit;
+setLink(false,'Workshop scenario. Choose Use current ledger to replace the example.');
+
 function refresh(){
  let open=amountCents($('opening').value),amt=amountCents($('receipt').value),day=+$('day').value,events=Array(91).fill(0);$('dayBadge').textContent='Day '+day;$('safe').textContent='';
  let error=msg=>{$('plot').textContent=msg;$('miniText').textContent='Last valid scenario shown. Check the schedule.';$('flowCSV').disabled=$('best').disabled=true};
@@ -109,15 +153,15 @@ function refresh(){
  for(let l of $('plan').value.split('\n').filter(l=>l.trim())){let [d,y,...rest]=l.trim().split(/\s+/),n=amountCents(y);if(!/^\d+$/.test(d)||+d<1||+d>90||n===null||rest.length)return error('Check schedule entry '+l);events[+d]+=n}
  function calc(t){let x=open;return events.map((e,i)=>(x+=e+(i===t?amt:0))/100)}
  let v=calc(day),f=v.findIndex(n=>n<0),low=Math.min(...v),days=v.filter(n=>n<0).length;
- $('miniAmount').innerHTML=fmt(v[90])+' <span>MDL closing</span>';$('mini').innerHTML=flowChart(v,true);$('miniBadge').className='badge '+(f<0?'ok':'');$('miniBadge').textContent=f<0?'No shortfall':'Gap on day '+f;$('miniText').textContent='Minimum '+fmt(low)+' MDL · '+days+' days below zero · Separate scenario';
- $('plot').innerHTML='<div id="k"></div><div class="plot" id="flowgraph">'+flowChart(v,false)+'</div><p>'+days+' days below zero. '+(f<0?'The plan covers all scheduled payments.':'At least '+fmt(-low)+' MDL extra would cover the lowest balance.')+'</p>';tiles($('k'),[['First shortfall',f<0?'None':'Day '+f],['Lowest MDL',fmt(low)],['Closing MDL',fmt(v[90])]]);
+ $('miniAmount').innerHTML=fmt(v[90])+' <span>'+forecastUnit+' closing</span>';$('mini').innerHTML=flowChart(v,true);$('miniBadge').className='badge '+(f<0?'ok':'');$('miniBadge').textContent=f<0?'No shortfall':'Gap on day '+f;$('miniText').textContent='Minimum '+fmt(low)+' '+forecastUnit+' · '+days+' days below zero · '+(linked?'Ledger replay':'Separate scenario');
+ $('plot').innerHTML='<div id="k"></div><div class="plot" id="flowgraph">'+flowChart(v,false)+'</div><p>'+days+' days below zero. '+(f<0?'The plan covers all scheduled payments.':'At least '+fmt(-low)+' '+forecastUnit+' extra would cover the lowest balance.')+'</p>';tiles($('k'),[['First shortfall',f<0?'None':'Day '+f],['Lowest '+forecastUnit,fmt(low)],['Closing '+forecastUnit,fmt(v[90])]]);
  $('flowCSV').disabled=$('best').disabled=false;
- $('flowCSV').onclick=()=>save('forecast',[['Day','Movement MDL','Balance MDL'],...v.map((val,i)=>[i,(events[i]+(i===day?amt:0))/100,val])]);
+ $('flowCSV').onclick=()=>save('forecast',[['Day','Movement '+forecastUnit,'Balance '+forecastUnit],...v.map((val,i)=>[i,(events[i]+(i===day?amt:0))/100,val])]);
  $('best').onclick=()=>{for(let t=90;t>0;t--)if(Math.min(...calc(t))>=0){$('day').value=t;refresh();$('safe').textContent='Day '+t+' is the latest date that avoids a negative daily closing balance.';return}$('safe').textContent='No receipt date covers every day. Reconsider the opening funds or the schedule.'}
 }
 for(let id of ['receipt','day','opening','plan'])$(id).oninput=refresh;
 $('calc').onclick=refresh;
-function example(d){$('opening').value=26000;$('plan').value=initial;$('receipt').value=23000;$('day').value=d;refresh()}
+function example(d){setLink(false,'Workshop scenario. Choose Use current ledger to replace the example.');$('opening').value=26000;$('plan').value=initial;$('receipt').value=23000;$('day').value=d;refresh()}
 $('reset').onclick=()=>example(18);$('early').onclick=()=>example(11);
 function budget(){
  let k=+$('limit').value,j=$('scenario').selectedIndex,a=budgets[j].map(s=>s[k]),winner=a.indexOf(Math.max(...a));$('limitVal').textContent=k+' checks';
@@ -136,7 +180,16 @@ $('scenario').onchange=result;
 $('run').onclick=()=>{let i=$('scenario').selectedIndex;$('run').disabled=$('scenario').disabled=true;$('run').textContent='Running…';setTimeout(()=>{try{studies[i]=bench(studies[i].fraction);result()}finally{$('run').disabled=$('scenario').disabled=false;$('run').textContent='Rerun this setting'}},60)};
 $('raw').onclick=()=>{let b=studies[$('scenario').selectedIndex];save('trials_'+b.fraction,[['share','seed','method','threshold','tp','fp','tn','fn','fpr','recall','precision','f1','ms','chi_square','near_total','near_caught'],...b.rows.map(r=>[b.fraction,...r])])};
 $('template').onclick=()=>save('quarter',parse(SMALL));let vals=[8,3,150,200,0];['Manual hours','Assisted hours','Hourly cost (MDL)','Monthly operating cost (MDL)','Verified recoveries (MDL)'].forEach((s,i)=>{let l=el('label',s+' '),b=el('input','');b.type='number';b.min=0;b.value=vals[i];b.oninput=()=>{vals[i]=b.valueAsNumber;calcCost()};l.append(b);$('econ').append(l,el('br',''))});
-function calcCost(){let [m,a,r,c,v]=vals;if(vals.some(x=>!Number.isFinite(x)||x<0))return $('saving').textContent='Use non-negative numbers.';let net=(m-a)*r+v-c;tiles($('saving'),[['Monthly net MDL',fmt(net)],['Annualised MDL',fmt(net*12)],['Operating ROI',c?pct(net/c):'Undefined']]);$('saving').append(el('p',r?'Break-even time saved per month is '+fmt((c-v)*60/r)+' minutes.':'No hourly cost to offset.'))}
+function calcCost(){let [m,a,r,c,v]=vals;
+ const setup=['dev','setup','devRate'].map(id=>$(id).valueAsNumber);
+ $('year').replaceChildren();$('yearText').textContent='';
+ if([...setup,...vals].every(x=>Number.isFinite(x)&&x>=0)){
+  let initial=(setup[0]+setup[1])*setup[2],monthly=(m-a)*r+v-c,full=initial+12*(a*r+c),net=monthly*12-initial;
+  tiles($('year'),[['Setup + build MDL',fmt(initial)],['Full year cost MDL',fmt(full)],['Year 1 net MDL',fmt(net)],['Payback in months',monthly>0?fmt(initial/monthly):'None']]);
+  $('yearText').textContent='Manual cost '+fmt(12*m*r)+' MDL per year. First-year return on total assisted cost '+(full?pct(net/full):'undefined')+'. This is a scenario, not a measured saving.'
+ }else $('yearText').textContent='Use non-negative numbers for all costs and hours.';
+if(vals.some(x=>!Number.isFinite(x)||x<0))return $('saving').textContent='Use non-negative numbers.';let net=(m-a)*r+v-c;tiles($('saving'),[['Monthly net MDL',fmt(net)],['Annualised MDL',fmt(net*12)],['Operating ROI',c?pct(net/c):'Undefined']]);$('saving').append(el('p',r?'Break-even time saved per month is '+fmt((c-v)*60/r)+' minutes.':'No hourly cost to offset.'))}
+for(let id of ['dev','setup','devRate'])$(id).oninput=calcCost;
 $('sample').click();$('calc').click();calcCost();result()
 function extraGraphs(){
  const colors=['#172a27','#477C94','#b23e25'],labels=['Rule','Forest','Hybrid'];
@@ -153,6 +206,10 @@ function extraGraphs(){
  }
  let q=el('article','');q.append(el('h2','How many payments can you check?'),el('p','Mean planted errors among the highest ranked payments across 100 ledgers. Every method gets the same number of checks. This comparison uses ranking, independent of fixed cutoffs.'));box.append(q);
  q.insertAdjacentHTML('beforeend','<label class="strip">Review limit<input id="limit" min="5" max="100" value="50" step="5" type="range"><span id="limitVal" class="badge blue"></span></label><div id="budgetBars"></div>');$('limit').oninput=budget;budget();box.prepend(q);
+ let latency=el('article','');latency.append(el('h2','Scoring time per ledger'),el('p','Mean milliseconds across 100 ledgers of 1,200 rows. Includes model scoring only. Rerun to measure this device.'));
+ let peak=Math.max(0.000001,...studies[i].stats.map(m=>m.ms));
+ for(let m of studies[i].stats){let bar=el('div',''),fill=el('b','');bar.className='track';fill.style.width=m.ms/peak*100+'%';fill.style.background='#3531da';bar.append(fill);latency.append(el('strong',m.name+' · '+m.ms.toFixed(5)+' ms'),bar)}
+ box.append(latency);
 }
 function digitChart(d){
  let c=$('chart'),p=el('div',''),mx=Math.max(...d.expected,...d.counts)*1.1;

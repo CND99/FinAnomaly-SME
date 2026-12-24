@@ -14,9 +14,9 @@ Can a smaller review queue hide more errors? This offline school prototype compa
 | Research | [Research plan](Public/Research_plan.pdf) · [Paper and follow-up](Public/Research_paper.pdf) · [Technical analysis](Public/Technical_analysis.pdf) |
 | Visuals | [Visual annex](Public/Visual_annex.pdf) · [Comparisons](Public/Visual_comparisons.pdf) |
 | Demonstration | [Illustrated guide](Public/FinAnomaly_How_To.pdf) · [English and Romanian pitch](Public/Bilingual_pitch.pdf) · [Defence guide](Public/Defence_Guide.pdf) |
-| Verification | [Laboratory logbook](Public/Laboratory_logbook.pdf) · [Timed practice](https://cnd99.github.io/FinAnomaly-SME/Public/Test_Lab.html) |
+| Verification | [Laboratory logbook](Public/Laboratory_logbook.pdf) · [Optional timed practice](https://cnd99.github.io/FinAnomaly-SME/Public/Test_Lab.html) |
 
-Public copies omit personal details. Use the reporting and CSV buttons to keep your own checks locally. The automatic packaging option requires the separate submission ZIP. Do not upload personal records or real invoices here.
+The simulation report is complete without a signature. The timed notebook is optional practice for a separate human review. Keep any personal results local and never upload real invoices here.
 
 ## Simulated repeat review
 

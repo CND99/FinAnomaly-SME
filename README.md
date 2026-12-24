@@ -18,6 +18,14 @@ Can a smaller review queue hide more errors? This offline school prototype compa
 
 Public copies omit personal details. Use the reporting and CSV buttons to keep your own checks locally. The automatic packaging option requires the separate submission ZIP. Do not upload personal records or real invoices here.
 
+## Simulated repeat review
+
+[Read the validation report](Public/FinAnomaly_Validation.pdf) · [Trial results](Evidence/simulation-trials.csv) · [Six boundary cases](Evidence/simulation-limits.csv)
+
+The new verification is anonymous and automated. Both a pairwise reference scan and the app matcher found all 16 planted repeats across eight 18-row lists. A separate set of six deliberately difficult cases produced one false alert and one miss. This is a software test. No student sign-off or human time saving is claimed.
+
+In a copy of Evidence run `node simulated-review.cjs` to regenerate the CSVs with seed 24122026. Each reference row is identified by its source group before scoring. The pairwise scan reports comparisons. The app reports suggestions, a different unit. Elapsed times are in microseconds per list and vary by machine. Run `node decision-check.cjs` with Playwright and Chrome to verify four budget settings and retention of the previous review after an invalid import.
+
 ## A 60-second test
 
 1. In the small ledger, inspect FA-104. Two rows have the same reference and amount. What bank evidence would you need before deciding what happened?

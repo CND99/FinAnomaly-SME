@@ -1,0 +1,7 @@
+case,invoice,date,supplier,amount_mdl,intended_repeat,flag,review_outcome
+format,FA 104,2026-04-04,Nord,519,1,Formatting variant,TP
+different price,FA-104,2026-04-04,Nord,520,0,none,TN
+different supplier,FA-104,2026-04-04,Lemn,519,0,none,TN
+swapped digits day 30,FA-140,2026-05-04,Nord,519,1,Possible transposition,TP
+swapped digits day 31,FA-140,2026-05-05,Nord,519,1,none,FN
+separate valid invoice,FA-140,2026-05-04,Nord,519,0,Possible transposition,FP

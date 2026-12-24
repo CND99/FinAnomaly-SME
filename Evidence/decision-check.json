@@ -1,0 +1,37 @@
+{
+  "browser": "159.0.8154.113",
+  "offline": true,
+  "snapshots": [
+    {
+      "assistedHours": 3,
+      "monthlyNetMDL": 550,
+      "annualNetMDL": 2700,
+      "paybackMonths": "7.09"
+    },
+    {
+      "assistedHours": 4.5,
+      "monthlyNetMDL": 325,
+      "annualNetMDL": 0,
+      "paybackMonths": "12"
+    },
+    {
+      "assistedHours": 6,
+      "monthlyNetMDL": 100,
+      "annualNetMDL": -2700,
+      "paybackMonths": "39"
+    },
+    {
+      "assistedHours": 7,
+      "monthlyNetMDL": -50,
+      "annualNetMDL": -4500,
+      "paybackMonths": "None"
+    }
+  ],
+  "invalidDate": "31.02.2026",
+  "notice": "Check the date, supplier, invoice and positive amount in row 2. Previous ledger retained.",
+  "unchanged": [
+    "source",
+    "kpi",
+    "queue"
+  ]
+}

@@ -1,6 +1,6 @@
 # FinAnomaly SME | Reproducing the figures
 
-Open the HTML file in a browser to explore the project. The scripts here are optional. All payment and supplier records are imaginary. Use the small quarter.csv for the duplicate review and test_ledger.csv for digit analysis.
+Open the HTML file in a browser to explore the project. The scripts here are optional. The original benchmark uses simulated payments and suppliers. For the separate public spending extract, see [DATA.md](../DATA.md). Use the small quarter.csv for the duplicate review and test_ledger.csv for digit analysis.
 
 ## Check the experiment
 

@@ -5,7 +5,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
  p.on('pageerror',e=>issues.push(e.message));p.on('request',req=>{if(/^https?:/.test(req.url()))issues.push(req.url())});
  const txt=id=>p.innerText('#'+id),click=id=>p.click('#'+id),nav=i=>p.click('#tabs button:nth-child('+i+')'),snap=async(sel,n)=>{if(process.argv.includes('--images'))await p.locator(sel).screenshot({path:'../../rev_'+n+'.png'})};
  await p.goto(require('url').pathToFileURL(require('path').resolve('../FinAnomaly SME.html')).href);
- await nav(3);await p.selectOption('#scenario',{index:2});await p.hover('#run');await p.waitForTimeout(300);
+ await nav(2);await snap('#cash','cash');await nav(3);await p.selectOption('#scenario',{index:2});await p.hover('#run');await p.waitForTimeout(300);
  assert.equal(await p.locator('#run').evaluate(e=>getComputedStyle(e).color),'rgb(255, 255, 255)');
  await snap('section:nth-of-type(3)','exp');
  await nav(4);assert.match(await txt('year'),/2,700/);await snap('#econextra','cost');await snap('section:nth-of-type(4)','economics');await nav(1);

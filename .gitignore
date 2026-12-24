@@ -1,0 +1,10 @@
+# Submission and student records stay outside the source repository.
+/Research/
+/History/
+/*.pdf
+!/Architecture.pdf
+*.zip
+*.bundle
+node_modules/
+.env*
+

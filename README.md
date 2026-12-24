@@ -1,10 +1,10 @@
 # FinAnomaly SME
 
-**Project 18 | Benford’s Law & ML Accounting Fraud/Error Auditor**
+**Project 18, Benford’s Law & ML Accounting Fraud/Error Auditor**
 
 Can a smaller review queue hide more errors? This offline school prototype compares three detectors and separately tests a supplier-aware ranking. It never sends payments. The demonstration uses fictional records. The additional validation CSV contains a transformed public extract in GBP.
 
-[**Launch the demo**](https://cnd99.github.io/FinAnomaly-SME/) · [Download the offline project](https://github.com/CND99/FinAnomaly-SME/archive/refs/heads/main.zip) · [Architecture](Architecture.pdf) · [Public data](DATA.md) · [Revision history](https://github.com/CND99/FinAnomaly-SME/commits/main/)
+[**Launch the demo**](https://cnd99.github.io/FinAnomaly-SME/FinAnomaly%20SME.html) · [Download the offline project](https://github.com/CND99/FinAnomaly-SME/archive/refs/heads/main.zip) · [Architecture](Architecture.pdf) · [Public data](DATA.md) · [Revision history](https://github.com/CND99/FinAnomaly-SME/commits/main/)
 
 ## Project documents
 
